@@ -1,8 +1,23 @@
 # balshoy-mesh
 
-**Balshoy Mesh** is an event-driven framework for building multi-agent AI systems where specialized models operate as independent microservices. Instead of a monolithic architecture, we use an asynchronous event bus (NATS JetStream) to orchestrate tasks via DAGs (Directed Acyclic Graphs), ensuring scalability and fault tolerance. The system provides an OpenAI-compatible API, hiding the complexity of distributed computing behind a simple chat interface.
+**Balshoy Mesh** is an event-driven framework for building multi-agent AI systems where specialized models operate as independent microservices. Instead of one large model that must do everything, a request is decomposed into a DAG (Directed Acyclic Graph) of typed subtasks that run on **small, specialized models** — so the whole system works on **modest hardware** (CPU boxes, small shared GPUs, edge machines). An asynchronous event bus (NATS JetStream) distributes the tasks across cheap workers. The system provides an OpenAI-compatible API, hiding the complexity of distributed computing behind a simple chat interface.
 
 **Status:** Experimental project. At this stage, it serves as a proof-of-concept: the API, component composition, and phases are subject to change and are **not ready for production**. Full specification is available in [ARCHITECTURE.md](./ARCHITECTURE.md).
+
+## Target Use Case
+
+The system exists for **small specialized models on modest hardware**, not giant single models:
+
+*   One big model needs one big (expensive) GPU and underperforms at every task it was not specialized for.
+*   Many small, narrow models each do one thing reliably (`code_review` / `doc_gen` / `translate`) and fit on CPU/RAM or small GPUs.
+*   A request is decomposed into typed subtasks so each small model only has to do a narrow step; the planner (also a small model) does the one job that needs a wide view: scheduling.
+
+The win is **not** raw throughput or scale-up — it is *decomposition over hardware*: price, memory, and the ability to keep serving on equipment you already own.
+
+What this costs, and what must be measured (not assumed):
+
+*   **Error cascade.** Each step feeds the next; small models hallucinate more often, and an error propagates through the graph. Quality is the top risk (see Phase 1 exit criteria).
+*   **Latency and total tokens.** N small calls are slower and more expensive in sum than one call to a model "a size up". The trade-off only pays off as *hardware and parallelism*, not speed.
 
 ### Non-Goals (What the system does NOT do)
 
@@ -24,6 +39,7 @@
 *   Implementation of `OpenAIPlanner using real prompts.
 *   Handling of malformed JSON, cycles, and dangling `depends_on` references (via retry / Pydantic validation).
 *   **Exit Criteria:** For 10 different requests, the planner consistently outputs a valid `Plan that is semantically useful: standard decomposition matches expert evaluation (no random/redundant tasks, meaningful dependencies). If this fails, the architecture is questionable, and we will not proceed to infrastructure build-out.
+*   **Plus a sanity benchmark:** a DAG of small models (e.g. 3×1.5B) must not be meaningfully worse than one model "a size up" (e.g. 7B) on the *same hardware* for the same requests — otherwise decomposition buys nothing and the single-model path (Phase 6 direct proxy) wins.
 
 ### ✅ Phase 2 — Real Agents (In-Memory)
 *   Replacement of mocks with actual model calls (`code_review` / `doc_gen` / `translate`).
@@ -32,7 +48,7 @@
 *   **Exit Criteria:** A real prompt yields a real result through the DAG; the final answer is assembled correctly.
 
 ### Phase 3 — Transport (NATS / JetStream)
-*   **Transport layer:** FastStream (NATS/JetStream): declarative `subscriber`/`publisher`, Pydantic contracts, built-in DLQ/retry.
+*   **Transport layer:** FastStream (NATS/JetStream): declarative `subscriber`/`publisher`, Pydantic contracts, built-in DLQ/retry. The point of the bus here is **horizontal distribution across modest machines** (queue groups, one small model per worker), not GPU scaling.
 *   Orchestrator and agents become separate processes; the executor communicates via the broker (`tasks.*` / `results`). The previously deferred skeleton moves here.
 *   Inside the Orchestrator, **independent modules** are allocated: `Planner → Router → Dispatcher → Finalizer` (decomposition / model selection / delivery to NATS with retry+breaker / assembly).
 *   **Router:** Default method is **Catalog-driven** (Agent Catalog + JSON-schema, see ARCH §2.3); embedding classifier is a fallback.
