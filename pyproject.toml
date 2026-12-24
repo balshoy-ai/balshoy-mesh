@@ -28,7 +28,13 @@ members = ["packages/*"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests", "packages"]
-pythonpath = ["src", "packages/mesh-contracts/src"]
+pythonpath = [
+    "src",
+    "packages/mesh-contracts/src",
+    "packages/mesh-registry/src",
+    "packages/mesh-artifacts/src",
+    "packages/mesh-agents/src",
+]
 
 [tool.ruff]
 line-length = 120
