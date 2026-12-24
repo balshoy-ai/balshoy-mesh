@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from mesh_agents.server import (
+    AgentGrpcServicer,
+    GrpcAgentServer,
+    start_seed_servers,
+    stop_servers,
+)
 from mesh_agents.stubs import (
     SEED_AGENTS,
     ExtractAgent,
@@ -18,7 +24,9 @@ from mesh_agents.stubs import (
 
 __all__ = [
     "SEED_AGENTS",
+    "AgentGrpcServicer",
     "ExtractAgent",
+    "GrpcAgentServer",
     "KeywordLookupAgent",
     "SummarizeAgent",
     "TranslateAgent",
@@ -26,6 +34,8 @@ __all__ = [
     "keyword_lookup",
     "seed_agents",
     "seed_manifests",
+    "start_seed_servers",
+    "stop_servers",
     "summarize",
     "translate",
 ]
