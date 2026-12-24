@@ -78,6 +78,9 @@ message RunRequest {
   string agent_id = 7;
   // Execution budget in milliseconds; also reflected in the gRPC deadline.
   int64 timeout_ms = 8;
+  // JSON-encoded object payload for the agent. When empty, servers may derive
+  // a payload from instruction and dependencies.
+  optional string input_json = 9;
 }
 
 message RunResponse {

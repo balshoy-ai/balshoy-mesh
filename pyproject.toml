@@ -13,6 +13,8 @@ license = "MIT"
 dependencies = [
     "pydantic==2.13.5",
     "openai==3.6.0",
+    "grpcio>=1.62",
+    "protobuf>=5.26",
 ]
 
 [dependency-groups]
@@ -20,10 +22,23 @@ dev = [
     "ruff==0.15.15",
     "pytest==9.0.3",
     "pytest-asyncio==1.4.0",
+    "grpcio-tools>=1.62",
+    "mesh-contracts",
+    "mesh-registry",
+    "mesh-artifacts",
+    "mesh-agents",
+    "mesh-core",
 ]
 
 [tool.uv.workspace]
 members = ["packages/*"]
+
+[tool.uv.sources]
+mesh-contracts = { workspace = true }
+mesh-registry = { workspace = true }
+mesh-artifacts = { workspace = true }
+mesh-agents = { workspace = true }
+mesh-core = { workspace = true }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -34,6 +49,7 @@ pythonpath = [
     "packages/mesh-registry/src",
     "packages/mesh-artifacts/src",
     "packages/mesh-agents/src",
+    "packages/mesh-core/src",
 ]
 
 [tool.ruff]

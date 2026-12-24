@@ -5,7 +5,10 @@ description = "Deterministic seed stub agents for Balshoy Mesh"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
-    "mesh-contracts",
+    "mesh-contracts[grpc]",
+    "mesh-artifacts",
+    "grpcio>=1.62",
+    "protobuf>=5.26",
 ]
 
 [build-system]
