@@ -36,4 +36,13 @@ class AgentProvider(Protocol):
         ...
 
 
-__all__ = ["AgentProvider"]
+@runtime_checkable
+class ProviderResolver(Protocol):
+    """Map resolved agent specifications to ready providers."""
+
+    def provider_for_spec(self, spec: AgentSpec) -> AgentProvider:
+        """Return a provider capable of invoking the given agent spec."""
+        ...
+
+
+__all__ = ["AgentProvider", "ProviderResolver"]
