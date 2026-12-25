@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import threading
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -70,7 +71,8 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
         self._path = str(path)
         if self._path != ":memory:":
             Path(self._path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(self._path)
+        self._lock = threading.RLock()
+        self._connection = sqlite3.connect(self._path, check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
         self._connection.execute(_SCHEMA)
         self._connection.commit()
@@ -87,7 +89,8 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
 
     def close(self) -> None:
         """Close the underlying SQLite connection."""
-        self._connection.close()
+        with self._lock:
+            self._connection.close()
 
     def register(
         self,
@@ -108,30 +111,31 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
         parsed = manifest if isinstance(manifest, AgentManifest) else parse_manifest(manifest)
         spec = parsed.spec
         agent_status = _parse_status(status)
-        existing = self._select_spec(spec.id, spec.version)
-        if existing is not None:
-            if existing.input_schema != spec.input_schema or existing.output_schema != spec.output_schema:
-                msg = f"agent {spec.id!r} version {spec.version!r} already exists with incompatible schemas"
-                raise SchemaConflictError(msg)
-            msg = f"agent {spec.id!r} version {spec.version!r} is already registered"
-            raise AgentAlreadyExistsError(msg)
+        with self._lock:
+            existing = self._select_spec(spec.id, spec.version)
+            if existing is not None:
+                if existing.input_schema != spec.input_schema or existing.output_schema != spec.output_schema:
+                    msg = f"agent {spec.id!r} version {spec.version!r} already exists with incompatible schemas"
+                    raise SchemaConflictError(msg)
+                msg = f"agent {spec.id!r} version {spec.version!r} is already registered"
+                raise AgentAlreadyExistsError(msg)
 
-        registered_at = datetime.now(UTC).isoformat()
-        with self._connection:
-            self._connection.execute(
-                """
-                INSERT INTO agents (agent_id, version, protocol_version, spec_json, status, registered_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    spec.id,
-                    spec.version,
-                    parsed.protocol_version,
-                    parsed.model_dump_json(),
-                    agent_status.value,
-                    registered_at,
-                ),
-            )
+            registered_at = datetime.now(UTC).isoformat()
+            with self._connection:
+                self._connection.execute(
+                    """
+                    INSERT INTO agents (agent_id, version, protocol_version, spec_json, status, registered_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        spec.id,
+                        spec.version,
+                        parsed.protocol_version,
+                        parsed.model_dump_json(),
+                        agent_status.value,
+                        registered_at,
+                    ),
+                )
         return spec
 
     def get(self, agent_id: str, version: str | None = None) -> AgentSpec:
@@ -143,34 +147,36 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
         Raises:
             AgentNotFoundError: If no matching agent record exists.
         """
-        if version is not None:
-            spec = self._select_spec(agent_id, version)
-            if spec is None:
-                msg = f"agent {agent_id!r} version {version!r} not found"
+        with self._lock:
+            if version is not None:
+                spec = self._select_spec(agent_id, version)
+                if spec is None:
+                    msg = f"agent {agent_id!r} version {version!r} not found"
+                    raise AgentNotFoundError(msg)
+                return spec
+            record = self._latest_record(agent_id, statuses={AgentStatus.ACTIVE})
+            if record is None:
+                if self._select_any_record(agent_id) is None:
+                    msg = f"agent {agent_id!r} not found"
+                    raise AgentNotFoundError(msg)
+                msg = f"agent {agent_id!r} has no active version"
                 raise AgentNotFoundError(msg)
-            return spec
-        record = self._latest_record(agent_id, statuses={AgentStatus.ACTIVE})
-        if record is None:
-            if self._select_any_record(agent_id) is None:
-                msg = f"agent {agent_id!r} not found"
-                raise AgentNotFoundError(msg)
-            msg = f"agent {agent_id!r} has no active version"
-            raise AgentNotFoundError(msg)
-        return record.spec
+            return record.spec
 
     def get_record(self, agent_id: str, version: str | None = None) -> AgentRecord:
         """Return a stored record including status and registration metadata."""
-        if version is not None:
-            row = self._select_row(agent_id, version)
-            if row is None:
-                msg = f"agent {agent_id!r} version {version!r} not found"
+        with self._lock:
+            if version is not None:
+                row = self._select_row(agent_id, version)
+                if row is None:
+                    msg = f"agent {agent_id!r} version {version!r} not found"
+                    raise AgentNotFoundError(msg)
+                return self._row_to_record(row)
+            record = self._latest_record(agent_id, statuses=None)
+            if record is None:
+                msg = f"agent {agent_id!r} not found"
                 raise AgentNotFoundError(msg)
-            return self._row_to_record(row)
-        record = self._latest_record(agent_id, statuses=None)
-        if record is None:
-            msg = f"agent {agent_id!r} not found"
-            raise AgentNotFoundError(msg)
-        return record
+            return record
 
     def list(
         self,
@@ -180,7 +186,8 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
     ) -> list[AgentSpec]:
         """List agent specs, optionally filtered by capability and status."""
         status_filter = None if status is None else _parse_status(status)
-        records = self._all_records()
+        with self._lock:
+            records = self._all_records()
         result: list[AgentSpec] = []
         for record in records:
             if status_filter is not None and record.status != status_filter:
@@ -193,16 +200,17 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
     def set_status(self, agent_id: str, version: str, status: AgentStatus | str) -> AgentSpec:
         """Update the lifecycle status of a registered agent version."""
         agent_status = _parse_status(status)
-        existing = self._select_spec(agent_id, version)
-        if existing is None:
-            msg = f"agent {agent_id!r} version {version!r} not found"
-            raise AgentNotFoundError(msg)
-        with self._connection:
-            self._connection.execute(
-                "UPDATE agents SET status = ? WHERE agent_id = ? AND version = ?",
-                (agent_status.value, agent_id, version),
-            )
-        return existing
+        with self._lock:
+            existing = self._select_spec(agent_id, version)
+            if existing is None:
+                msg = f"agent {agent_id!r} version {version!r} not found"
+                raise AgentNotFoundError(msg)
+            with self._connection:
+                self._connection.execute(
+                    "UPDATE agents SET status = ? WHERE agent_id = ? AND version = ?",
+                    (agent_status.value, agent_id, version),
+                )
+            return existing
 
     def resolve(self, task_type: str, *, preferred_agent_id: str | None = None) -> AgentSpec:
         """Resolve a capability to the latest active agent that provides it.
@@ -213,7 +221,8 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
         Raises:
             CapabilityNotFoundError: If no active agent provides the capability.
         """
-        active = self._latest_active_records()
+        with self._lock:
+            active = self._latest_active_records()
         candidates = [record.spec for record in active if task_type in record.spec.capabilities]
         if not candidates:
             msg = f"no active agent provides capability {task_type!r}"
@@ -226,7 +235,8 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
 
     def catalog(self) -> list[CapabilityCatalogEntry]:
         """Build a compact capability catalog for the planner from active agents."""
-        active = self._latest_active_records()
+        with self._lock:
+            active = self._latest_active_records()
         grouped: dict[str, list[AgentSpec]] = {}
         for record in active:
             for task_type in record.spec.capabilities:
@@ -248,8 +258,9 @@ class CapabilityRegistry(AbstractContextManager["CapabilityRegistry"]):
     def health(self) -> RegistryHealth:
         """Check registry connectivity and report counts."""
         try:
-            self._connection.execute("SELECT 1").fetchone()
-            records = self._all_records()
+            with self._lock:
+                self._connection.execute("SELECT 1").fetchone()
+                records = self._all_records()
         except sqlite3.Error as exc:
             msg = f"registry health check failed: {exc}"
             raise RegistryError(msg) from exc

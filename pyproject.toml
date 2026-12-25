@@ -28,6 +28,9 @@ dev = [
     "mesh-artifacts",
     "mesh-agents",
     "mesh-core",
+    "mesh-gateway",
+    "fastapi>=0.115,<1",
+    "httpx>=0.27,<1",
 ]
 
 [tool.uv.workspace]
@@ -39,6 +42,7 @@ mesh-registry = { workspace = true }
 mesh-artifacts = { workspace = true }
 mesh-agents = { workspace = true }
 mesh-core = { workspace = true }
+mesh-gateway = { workspace = true }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -50,6 +54,7 @@ pythonpath = [
     "packages/mesh-artifacts/src",
     "packages/mesh-agents/src",
     "packages/mesh-core/src",
+    "packages/mesh-gateway/src",
 ]
 
 [tool.ruff]

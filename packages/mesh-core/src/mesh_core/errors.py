@@ -38,3 +38,11 @@ class RoutingError(MeshCoreError):
 
 class ExecutionError(MeshCoreError):
     """Raised when a plan cannot be executed."""
+
+
+class FinalizationError(MeshCoreError):
+    """Raised when step results cannot be assembled into a final answer."""
+
+
+class OrchestrationError(MeshCoreError):
+    """Raised when a workflow request cannot be orchestrated."""
