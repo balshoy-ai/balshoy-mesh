@@ -40,13 +40,9 @@ vector memory are introduced.
 
 ## Project Status
 
-This repository is at an early PoC stage. `src/` contains an exploratory
-prototype created before the current concept was fixed. Treat its modules and
-APIs as unstable; the contracts and component boundaries are defined in
-[CONCEPT.md](./CONCEPT.md), and the code will be reorganized into the planned uv
-workspace packages as the PoC progresses.
-
-Planned packages:
+This repository is at an early PoC stage. The contracts and component
+boundaries are defined in [CONCEPT.md](./CONCEPT.md), and the implementation
+lives in independent uv workspace packages:
 
 - `mesh-contracts` — contracts and gRPC protocol definitions.
 - `mesh-registry` — capability registry metadata and catalog.
@@ -57,8 +53,7 @@ Planned packages:
 
 ## Development
 
-Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), and optionally
-Docker for the local Ollama and Open WebUI environment.
+Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
@@ -66,18 +61,11 @@ uv run pytest
 uv run ruff check .
 ```
 
-The existing exploratory prototype can be run with Docker Compose, which starts
-the mesh container together with Ollama and Open WebUI:
-
-```bash
-docker compose up --build
-```
-
 ## Layout
 
 ```text
-src/        Exploratory prototype (unstable)
-tests/      Tests for the current prototype
+packages/   uv workspace packages
+tests/      Cross-package integration tests
 CONCEPT.md  Framework concept and design decisions
 ```
 

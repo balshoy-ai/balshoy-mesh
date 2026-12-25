@@ -482,7 +482,3 @@ through `mesh-contracts`:
 - `packages/mesh-core` — Planner, Router, Executor, Finalizer, Orchestrator.
 - `packages/mesh-agents` — fake agents and gRPC servers.
 - `packages/mesh-gateway` — FastAPI HTTP/OpenAI-compatible facade.
-
-`src/` currently contains an early exploratory prototype. It is not the source
-of truth for the contracts and will be reorganized into the package layout as
-the PoC progresses.

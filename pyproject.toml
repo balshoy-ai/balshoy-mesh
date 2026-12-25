@@ -48,7 +48,6 @@ mesh-gateway = { workspace = true }
 asyncio_mode = "auto"
 testpaths = ["tests", "packages"]
 pythonpath = [
-    "src",
     "packages/mesh-contracts/src",
     "packages/mesh-registry/src",
     "packages/mesh-artifacts/src",
