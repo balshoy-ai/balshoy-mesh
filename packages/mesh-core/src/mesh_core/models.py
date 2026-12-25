@@ -42,4 +42,12 @@ class StepRequest(CoreModel):
     protocol_version: str = PROTOCOL_VERSION
 
 
-__all__ = ["AgentHealth", "StepRequest"]
+class ExecutionResult(CoreModel):
+    """Results of executing a plan in deterministic topological order."""
+
+    workflow_id: str
+    order: tuple[str, ...]
+    results: dict[str, StepResult]
+
+
+__all__ = ["AgentHealth", "ExecutionResult", "StepRequest"]
