@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from mesh_contracts import DEFAULT_RUN_TIMEOUT_SECONDS, PROTOCOL_VERSION, StepResult
+from mesh_contracts import DEFAULT_RUN_TIMEOUT_SECONDS, PROTOCOL_VERSION, Plan, StepResult
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -50,4 +50,45 @@ class ExecutionResult(CoreModel):
     results: dict[str, StepResult]
 
 
-__all__ = ["AgentHealth", "ExecutionResult", "StepRequest"]
+class TokenUsage(CoreModel):
+    """Deterministic token usage estimated as a sum over plan steps."""
+
+    prompt_tokens: int = Field(ge=0)
+    completion_tokens: int = Field(ge=0)
+    total_tokens: int = Field(ge=0)
+
+    @classmethod
+    def from_counts(cls, *, prompt_tokens: int, completion_tokens: int) -> TokenUsage:
+        """Create usage from prompt and completion counts."""
+        return cls(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+        )
+
+
+class FinalResult(CoreModel):
+    """Finalized answer assembled from executed step results."""
+
+    answer: str
+    usage: TokenUsage
+    errors: tuple[str, ...] = ()
+
+
+class OrchestrationResult(CoreModel):
+    """Complete result of running planner, executor, and finalizer for one request."""
+
+    workflow_id: str
+    plan: Plan
+    execution: ExecutionResult
+    final_result: FinalResult
+
+
+__all__ = [
+    "AgentHealth",
+    "ExecutionResult",
+    "FinalResult",
+    "OrchestrationResult",
+    "StepRequest",
+    "TokenUsage",
+]
